@@ -1,0 +1,17 @@
+{
+  "name": "Pirates of the Old Seas",
+  "short_name": "Old Seas",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09222c",
+  "theme_color": "#102d3a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

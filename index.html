@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#102d3a">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Pirates of the Old Seas</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#09222c;color:#f5e5b7;font-family:Georgia,serif;touch-action:none}
+#game{position:relative;width:100vw;height:100dvh;max-width:560px;margin:auto;background:#164b58;overflow:hidden;border-left:3px solid #76512d;border-right:3px solid #76512d}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.hud{position:absolute;top:0;left:0;right:0;padding:8px 10px;background:linear-gradient(#071c26dd,#071c2600);display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;text-shadow:1px 2px #000}
+.logo{font-weight:bold;font-size:15px;letter-spacing:1px;color:#f4d28a}.stats{font-size:12px;text-align:right;line-height:1.5}
+.namebar{position:absolute;top:58px;left:10px;right:10px;display:flex;gap:5px}
+input{min-width:0;flex:1;background:#e6d3a0;border:2px solid #70451f;border-radius:4px;padding:6px;color:#291b0e;font: bold 13px Georgia}
+button{border:2px solid #4d2d17;border-radius:5px;background:linear-gradient(#e9c477,#9b622e);color:#28180b;font:bold 13px Georgia;box-shadow:0 2px #321b0d;touch-action:none}
+#rename{padding:4px 9px}
+.controls{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:12px;right:12px;display:flex;justify-content:space-between;align-items:end}
+.pad{display:grid;grid-template-columns:42px 42px 42px;grid-template-rows:42px 42px 42px;gap:3px}
+.pad button{font-size:20px;opacity:.92}.up{grid-column:2}.left{grid-column:1;grid-row:2}.down{grid-column:2;grid-row:2}.right{grid-column:3;grid-row:2}
+.actions{display:flex;flex-direction:column;gap:10px;align-items:center}.action{width:76px;height:62px;font-size:13px}.fire{background:linear-gradient(#f4a45d,#a53b1f);color:#fff4d5}
+#status{position:absolute;bottom:132px;left:0;right:0;text-align:center;font-size:11px;color:#ffe7aa;text-shadow:1px 1px #000;pointer-events:none}
+@media(min-height:800px){.controls{bottom:30px}}
+</style>
+</head>
+<body>
+<div id="game">
+<canvas id="sea"></canvas>
+<div class="hud"><div><div class="logo">⚓ PIRATES OF THE OLD SEAS</div><div style="font-size:10px">MREŽA STAROG MORA</div></div><div class="stats"><div id="captain">Kapetan...</div><div>❤️ <span id="hp">100</span> &nbsp; 🪙 <span id="gold">250</span></div><div id="online">Povezivanje...</div></div></div>
+<div class="namebar"><input id="name" maxlength="16" placeholder="Ime kapetana"><button id="rename">PROMENI</button></div>
+<div id="status">Povezivanje sa serverom...</div>
+<div class="controls">
+<div class="pad">
+<button class="up" data-dir="up">▲</button><button class="left" data-dir="left">◀</button><button class="down" data-dir="down">▼</button><button class="right" data-dir="right">▶</button>
+</div>
+<div class="actions"><button class="action fire" id="fire">💣<br>PUCAJ</button><button class="action" id="center">⚓<br>CENTAR</button></div>
+</div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const canvas=document.getElementById('sea'),ctx=canvas.getContext('2d');
+const socket=io({transports:['websocket','polling']});
+let me=null,players=[],world={width:1800,height:2400},camera={x:0,y:0},shots=[],held=new Set(),lastSend=0;
+function resize(){const dpr=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*dpr;canvas.height=innerHeight*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+socket.on('connect',()=>{document.getElementById('status').textContent='Na moru si. Čekamo ostale kapetane...'});
+socket.on('disconnect',()=>document.getElementById('status').textContent='Veza prekinuta — pokušavam ponovo...');
+socket.on('welcome',d=>{me=d.player;world=d.world;document.getElementById('captain').textContent=me.name;document.getElementById('hp').textContent=me.hp;document.getElementById('gold').textContent=me.gold});
+socket.on('world',d=>{players=d.players;world.width=d.width;world.height=d.height;const p=players.find(p=>p.id===socket.id);if(p){me=p;document.getElementById('captain').textContent=p.name;document.getElementById('hp').textContent=p.hp;document.getElementById('gold').textContent=p.gold}document.getElementById('online').textContent='Kapetana: '+players.length});
+socket.on('cannon',s=>{shots.push({...s, born:performance.now()})});
+document.getElementById('rename').onclick=()=>socket.emit('rename',document.getElementById('name').value);
+document.getElementById('fire').addEventListener('pointerdown',e=>{e.preventDefault();socket.emit('fire')});
+document.getElementById('center').onclick=()=>{if(me){camera.x=me.x-innerWidth/2;camera.y=me.y-innerHeight/2}};
+document.querySelectorAll('[data-dir]').forEach(b=>{const d=b.dataset.dir;b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held.add(d)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>held.delete(d)))});
+function island(x,y,r){ctx.fillStyle='#153c37';ctx.beginPath();ctx.ellipse(x+4,y+7,r*1.1,r*.8,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#b69a62';ctx.beginPath();ctx.ellipse(x,y,r,r*.72,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#537443';ctx.beginPath();ctx.ellipse(x-4,y-4,r*.75,r*.5,0,0,Math.PI*2);ctx.fill()}
+function ship(p,own){ctx.save();ctx.translate(p.x-camera.x,p.y-camera.y);ctx.rotate(p.angle+Math.PI/2);ctx.fillStyle='#261b16';ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(13,15);ctx.lineTo(0,20);ctx.lineTo(-13,15);ctx.closePath();ctx.fill();ctx.fillStyle='#bda477';ctx.fillRect(-2,-14,4,26);ctx.fillStyle=own?'#f2df9d':'#d6d1c4';ctx.beginPath();ctx.moveTo(1,-12);ctx.lineTo(1,10);ctx.lineTo(11,8);ctx.closePath();ctx.fill();ctx.restore();ctx.fillStyle='#fff0c4';ctx.font='11px Georgia';ctx.textAlign='center';ctx.fillText(p.name,p.x-camera.x,p.y-camera.y-27);if(own){ctx.strokeStyle='#ffdf77';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x-camera.x,p.y-camera.y,25,0,Math.PI*2);ctx.stroke()}}
+function draw(){const w=innerWidth,h=innerHeight;ctx.clearRect(0,0,w,h);ctx.fillStyle='#1b6370';ctx.fillRect(0,0,w,h);
+for(let y=-((camera.y%90)+90)%90;y<h;y+=90)for(let x=-((camera.x%110)+110)%110;x<w;x+=110){ctx.strokeStyle='rgba(190,220,195,.10)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+25,y+7,x+50,y);ctx.stroke()}
+for(let i=0;i<18;i++){const x=((i*317+160)%world.width)-camera.x,y=((i*463+220)%world.height)-camera.y;if(x>-100&&x<w+100&&y>-100&&y<h+100)island(x,y,25+(i%4)*8)}
+shots=shots.filter(s=>performance.now()-s.born<650);for(const s of shots){const t=(performance.now()-s.born)/650;ctx.fillStyle='#ffce69';ctx.beginPath();ctx.arc(s.x+Math.cos(s.angle)*t*130-camera.x,s.y+Math.sin(s.angle)*t*130-camera.y,4,0,Math.PI*2);ctx.fill()}
+players.forEach(p=>ship(p,p.id===socket.id));
+if(me){camera.x=me.x-w/2;camera.y=me.y-h/2}
+requestAnimationFrame(draw)}
+function tick(){let dx=(held.has('right')?1:0)-(held.has('left')?1:0),dy=(held.has('down')?1:0)-(held.has('up')?1:0);if(dx||dy){const n=Math.hypot(dx,dy);dx/=n;dy/=n;const now=performance.now();if(now-lastSend>45){socket.emit('move',{dx,dy});lastSend=now}}requestAnimationFrame(tick)}
+draw();tick();
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+</script>
+</body></html>
